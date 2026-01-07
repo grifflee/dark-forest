@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dark Forest - Text Adventure</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="game-container">
+        <header>
+            <h1 id="game-title" contenteditable="true">🌲 Dark Forest 🌲</h1>
+            <div class="radar-container">
+                <div class="radar-header">
+                    <span>Map</span>
+                </div>
+                <canvas id="radar-map" width="300" height="200"></canvas>
+            </div>
+            <div class="game-stats">
+                <div class="stat">
+                    <span class="stat-label">Health:</span>
+                    <span id="health">100</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-label">Items:</span>
+                    <span id="item-count">0</span>
+                </div>
+            </div>
+        </header>
+        
+        <main>
+            <div class="story-area" id="story">
+                <p class="story-text">You stand at the edge of a dark, foreboding forest. The trees loom overhead, their branches creating an impenetrable canopy that blocks out the moonlight. A cold wind whispers through the leaves, carrying with it an unsettling feeling...</p>
+            </div>
+            
+            <div class="choices-area" id="choices">
+                <!-- Choices will be dynamically inserted here -->
+            </div>
+            
+            <div class="inventory-area" id="inventory">
+                <h3>Inventory</h3>
+                <div id="inventory-items">Empty</div>
+            </div>
+        </main>
+        
+        <footer>
+            <button id="save-btn" class="btn-secondary">Save Game</button>
+            <button id="load-btn" class="btn-secondary">Load Game</button>
+            <button id="restart-btn" class="btn-secondary">Restart</button>
+            <button id="editor-toggle" class="btn-secondary btn-editor">📝 Story Editor</button>
+        </footer>
+    </div>
+    
+    <!-- Story Editor Modal -->
+    <div id="editor-modal" class="editor-modal hidden">
+        <div class="editor-container">
+            <div class="editor-header">
+                <h2>📝 Story Editor</h2>
+                <button id="close-editor" class="btn-close">✕</button>
+            </div>
+            <div class="editor-content">
+                <div class="editor-sidebar">
+                    <h3>Pages</h3>
+                    <div class="page-nav-controls">
+                        <button id="prev-page-btn" class="btn-nav">◀ Prev</button>
+                        <button id="next-page-btn" class="btn-nav">Next ▶</button>
+                    </div>
+                    <div id="page-list" class="page-list"></div>
+                    <button id="add-page-btn" class="btn-add">+ Add New Page</button>
+                </div>
+                <div class="editor-main">
+                    <div id="editor-form" class="editor-form">
+                        <p class="editor-placeholder">Select a page to edit</p>
+                    </div>
+                </div>
+            </div>
+            <div class="editor-footer">
+                <button id="save-story-btn" class="btn-primary">💾 Save Story</button>
+                <button id="reset-story-btn" class="btn-secondary">🔄 Reset to Default</button>
+                <button id="export-story-btn" class="btn-secondary">📤 Export Story</button>
+                <button id="import-story-btn" class="btn-secondary">📥 Import Story</button>
+            </div>
+        </div>
+    </div>
+    
+    <script src="game.js"></script>
+</body>
+</html>
+
