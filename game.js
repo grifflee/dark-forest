@@ -4,7 +4,9 @@ const gameState = {
     health: 100,
     inventory: [],
     visitedScenes: new Set(),
-    mapPosition: { x: 0, y: 0 } // Player position on map
+    mapPosition: { x: 0, y: 0 }, // Player position on map
+    lastPathTaken: null, // Store the path that was taken to reach current scene: { fromScene, choice, path }
+    previousScene: null // Track previous scene
 };
 
 // Map Configuration
@@ -707,43 +709,91 @@ function renderRadar() {
         }
     });
     
-    // Only draw paths from the CURRENT scene's choices
-    const currentSceneForPaths = scenes[gameState.currentScene];
-    if (currentSceneForPaths && currentSceneForPaths.mapX !== undefined && currentSceneForPaths.mapY !== undefined) {
-        const x = currentSceneForPaths.mapX;
-        const y = currentSceneForPaths.mapY;
+    // Only draw the path that was TAKEN to reach the current scene (not all possible paths)
+    if (gameState.lastPathTaken && gameState.lastPathTaken.path && gameState.lastPathTaken.path.length > 0) {
+        const pathData = gameState.lastPathTaken;
+        const fromScene = scenes[pathData.fromScene];
         
-        // Draw connections (paths) only from current scene
-        if (currentSceneForPaths.choices) {
-            currentSceneForPaths.choices.forEach(choice => {
-                // Draw path if it exists
-                if (choice.path && choice.path.length > 0) {
-                    ctx.strokeStyle = '#8b7355';
-                    ctx.lineWidth = 2;
-                    ctx.setLineDash([]);
-                    ctx.beginPath();
-                    ctx.moveTo(x, y);
-                    choice.path.forEach((point, idx) => {
-                        ctx.lineTo(point.x, point.y);
-                    });
-                    // If next scene exists, draw to it, otherwise just show the path
-                    if (choice.next && scenes[choice.next] && scenes[choice.next].mapX !== undefined) {
-                        ctx.lineTo(scenes[choice.next].mapX, scenes[choice.next].mapY);
-                    }
-                    ctx.stroke();
-                } else if (choice.next && scenes[choice.next] && scenes[choice.next].mapX !== undefined) {
-                    // Draw straight line if no custom path but next scene exists
-                    const nextScene = scenes[choice.next];
-                    ctx.strokeStyle = '#5a5a7a';
-                    ctx.lineWidth = 1;
-                    ctx.setLineDash([2, 2]);
-                    ctx.beginPath();
-                    ctx.moveTo(x, y);
-                    ctx.lineTo(nextScene.mapX, nextScene.mapY);
-                    ctx.stroke();
-                    ctx.setLineDash([]);
+        if (fromScene && fromScene.mapX !== undefined && fromScene.mapY !== undefined) {
+            const startX = fromScene.mapX;
+            const startY = fromScene.mapY;
+            
+            // Filter out invalid points more aggressively
+            // The path should represent movement FROM the scene position, so we want to filter out:
+            // 1. Points at or near (0,0) - top-left corner (likely accidental)
+            // 2. Points that are the same as the starting position
+            // 3. Points in the top-left quadrant that are suspiciously close to (0,0)
+            const validPath = pathData.path.filter((point, index) => {
+                if (point.x === undefined || point.y === undefined) return false;
+                
+                // Filter out points in the top-left corner area (x < 30 AND y < 30)
+                // This catches accidental clicks near (0,0)
+                if (point.x < 30 && point.y < 30) {
+                    console.log('Filtered out top-left point:', point);
+                    return false;
                 }
+                
+                // Filter out points that are the same as the starting scene position (within 15 pixels)
+                const distFromStart = Math.sqrt(
+                    Math.pow(point.x - startX, 2) + Math.pow(point.y - startY, 2)
+                );
+                if (distFromStart < 15) {
+                    console.log('Filtered out point too close to start:', point, 'distance:', distFromStart);
+                    return false;
+                }
+                
+                return true;
             });
+            
+            console.log('Original path length:', pathData.path.length, 'Valid path length:', validPath.length);
+            console.log('Start position:', startX, startY);
+            console.log('Valid path points:', validPath);
+            
+            if (validPath.length > 0) {
+                ctx.strokeStyle = '#8b7355';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([]);
+                ctx.beginPath();
+                ctx.moveTo(startX, startY);
+                
+                // Draw the path that was taken
+                validPath.forEach((point, idx) => {
+                    ctx.lineTo(point.x, point.y);
+                });
+                
+                // Draw to the current scene position to complete the path
+                const currentSceneForPath = scenes[gameState.currentScene];
+                if (currentSceneForPath && currentSceneForPath.mapX !== undefined && currentSceneForPath.mapY !== undefined) {
+                    // Only draw to current scene if it's different from the last path point
+                    const lastPathPoint = validPath[validPath.length - 1];
+                    const distToScene = Math.sqrt(
+                        Math.pow(lastPathPoint.x - currentSceneForPath.mapX, 2) + 
+                        Math.pow(lastPathPoint.y - currentSceneForPath.mapY, 2)
+                    );
+                    // If the path doesn't already end at the scene, draw to it
+                    if (distToScene > 10) {
+                        ctx.lineTo(currentSceneForPath.mapX, currentSceneForPath.mapY);
+                    }
+                }
+                
+                ctx.stroke();
+            }
+        }
+    } else if (gameState.lastPathTaken && gameState.lastPathTaken.fromScene) {
+        // Draw straight line if no custom path but we moved from a previous scene
+        const fromScene = scenes[gameState.lastPathTaken.fromScene];
+        const currentSceneForPath = scenes[gameState.currentScene];
+        
+        if (fromScene && fromScene.mapX !== undefined && fromScene.mapY !== undefined &&
+            currentSceneForPath && currentSceneForPath.mapX !== undefined && currentSceneForPath.mapY !== undefined) {
+            ctx.strokeStyle = '#5a5a7a';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 2]);
+            ctx.beginPath();
+            ctx.moveTo(fromScene.mapX, fromScene.mapY);
+            ctx.lineTo(currentSceneForPath.mapX, currentSceneForPath.mapY);
+            ctx.stroke();
+            ctx.setLineDash([]);
         }
     }
     
@@ -765,6 +815,9 @@ function renderRadar() {
 }
 
 function makeChoice(choice) {
+    // Store the path that was taken BEFORE moving
+    const previousScene = gameState.currentScene;
+    
     // Update health
     if (choice.health !== undefined) {
         gameState.health += choice.health;
@@ -784,20 +837,88 @@ function makeChoice(choice) {
         }
     }
     
-    // Update map position - use path if available, otherwise use next scene position
+    // Store the path that was taken (for rendering on the map)
     if (choice.path && choice.path.length > 0) {
-        // Use the last point of the path as the new position
-        const lastPoint = choice.path[choice.path.length - 1];
-        gameState.mapPosition = { x: lastPoint.x, y: lastPoint.y };
-    } else if (choice.next && scenes[choice.next]) {
-        const nextScene = scenes[choice.next];
-        if (nextScene.mapX !== undefined && nextScene.mapY !== undefined) {
-            gameState.mapPosition = { x: nextScene.mapX, y: nextScene.mapY };
+        gameState.lastPathTaken = {
+            fromScene: previousScene,
+            choice: choice,
+            path: choice.path
+        };
+        
+        // Log the path for debugging
+        const fromScene = scenes[previousScene];
+        const startPoint = fromScene && fromScene.mapX !== undefined ? 
+            { x: fromScene.mapX, y: fromScene.mapY } : 
+            { x: 0, y: 0 };
+        const endPoint = choice.path[choice.path.length - 1];
+        
+        console.log('=== PATH DRAWING DEBUG ===');
+        console.log('Choice text:', choice.text);
+        console.log('Start point (from scene):', startPoint);
+        console.log('Full path array:', choice.path);
+        console.log('Raw end point (last in array):', endPoint);
+        
+        // Filter out invalid points (top-left corner, undefined, etc.)
+        const validPath = choice.path.filter((point) => {
+            if (point.x === undefined || point.y === undefined) return false;
+            // Filter out points in top-left corner (likely accidental clicks)
+            if (point.x < 30 && point.y < 30) return false;
+            return true;
+        });
+        
+        console.log('Valid path (after filtering):', validPath);
+        
+        if (validPath.length > 0) {
+            const finalEndPoint = validPath[validPath.length - 1];
+            console.log('Final end point (last valid point):', finalEndPoint);
+            
+            // ALWAYS use the end of the drawn path as the player position
+            gameState.mapPosition = { x: finalEndPoint.x, y: finalEndPoint.y };
+            console.log('Player position set to:', gameState.mapPosition);
+        } else {
+            console.warn('No valid path points found! Using raw end point.');
+            gameState.mapPosition = { x: endPoint.x, y: endPoint.y };
+        }
+    } else {
+        // Still track movement even without a custom path
+        gameState.lastPathTaken = {
+            fromScene: previousScene,
+            choice: choice,
+            path: null
+        };
+        
+        // Fallback to next scene position if no path
+        if (choice.next && scenes[choice.next]) {
+            const nextScene = scenes[choice.next];
+            if (nextScene.mapX !== undefined && nextScene.mapY !== undefined) {
+                gameState.mapPosition = { x: nextScene.mapX, y: nextScene.mapY };
+            }
         }
     }
     
     // Move to next scene
     if (choice.next && scenes[choice.next]) {
+        const nextScene = scenes[choice.next];
+        
+        // ALWAYS update the scene coordinates to match the path end point
+        // This ensures the player dot appears at the end of the drawn path
+        if (choice.path && choice.path.length > 0) {
+            const validPath = choice.path.filter((point) => {
+                if (point.x === undefined || point.y === undefined) return false;
+                if (point.x < 30 && point.y < 30) return false; // Filter top-left corner
+                return true;
+            });
+            
+            if (validPath.length > 0) {
+                const lastPoint = validPath[validPath.length - 1];
+                nextScene.mapX = lastPoint.x;
+                nextScene.mapY = lastPoint.y;
+                console.log('Updated scene coordinates to path end:', nextScene.mapX, nextScene.mapY);
+                // Save the updated scene coordinates
+                saveEditedScenes();
+            }
+        }
+        
         gameState.currentScene = choice.next;
         updateDisplay();
     } else if (choice.next) {
@@ -841,6 +962,9 @@ function loadGame() {
         gameState.health = data.health;
         gameState.inventory = data.inventory;
         gameState.visitedScenes = new Set(data.visitedScenes);
+        // Note: We don't save/load lastPathTaken - paths are only shown during active gameplay
+        gameState.lastPathTaken = null;
+        gameState.previousScene = null;
         updateDisplay();
         alert('Game loaded!');
     } else {
@@ -853,6 +977,8 @@ function restartGame() {
     gameState.health = 100;
     gameState.inventory = [];
     gameState.visitedScenes = new Set();
+    gameState.lastPathTaken = null; // Reset path tracking
+    gameState.previousScene = null;
     updateDisplay();
 }
 
@@ -1285,13 +1411,21 @@ function initPathCanvas(choiceIndex, pageIndex) {
             ctx.fill();
         }
         
-        // Draw path
+        // Draw path - start from scene position, then draw the path
         if (currentPath.length > 0) {
             ctx.strokeStyle = '#8b7355';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.moveTo(currentPath[0].x, currentPath[0].y);
-            for (let i = 1; i < currentPath.length; i++) {
+            
+            // Start from the scene position if it exists
+            if (scene.mapX !== undefined && scene.mapY !== undefined) {
+                ctx.moveTo(scene.mapX, scene.mapY);
+            } else {
+                ctx.moveTo(currentPath[0].x, currentPath[0].y);
+            }
+            
+            // Draw the path points
+            for (let i = 0; i < currentPath.length; i++) {
                 ctx.lineTo(currentPath[i].x, currentPath[i].y);
             }
             ctx.stroke();
