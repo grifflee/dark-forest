@@ -694,7 +694,7 @@ function renderRadar() {
         ctx.stroke();
     }
     
-    // Draw all scene locations
+    // Draw all scene locations (just dots, no paths yet)
     Object.keys(scenes).forEach(sceneId => {
         const scene = scenes[sceneId];
         if (scene.mapX !== undefined && scene.mapY !== undefined) {
@@ -704,41 +704,48 @@ function renderRadar() {
             // Draw scene location
             ctx.fillStyle = sceneId === gameState.currentScene ? '#8b7355' : '#4a4a6a';
             ctx.fillRect(x - 3, y - 3, 6, 6);
-            
-            // Draw connections (paths)
-            if (scene.choices) {
-                scene.choices.forEach(choice => {
-                    // Draw path even if next scene isn't set yet
-                    if (choice.path && choice.path.length > 0) {
-                        ctx.strokeStyle = '#8b7355';
-                        ctx.lineWidth = 2;
-                        ctx.setLineDash([]);
-                        ctx.beginPath();
-                        ctx.moveTo(x, y);
-                        choice.path.forEach((point, idx) => {
-                            ctx.lineTo(point.x, point.y);
-                        });
-                        // If next scene exists, draw to it, otherwise just show the path
-                        if (choice.next && scenes[choice.next] && scenes[choice.next].mapX !== undefined) {
-                            ctx.lineTo(scenes[choice.next].mapX, scenes[choice.next].mapY);
-                        }
-                        ctx.stroke();
-                    } else if (choice.next && scenes[choice.next] && scenes[choice.next].mapX !== undefined) {
-                        // Draw straight line if no custom path but next scene exists
-                        const nextScene = scenes[choice.next];
-                        ctx.strokeStyle = '#5a5a7a';
-                        ctx.lineWidth = 1;
-                        ctx.setLineDash([2, 2]);
-                        ctx.beginPath();
-                        ctx.moveTo(x, y);
-                        ctx.lineTo(nextScene.mapX, nextScene.mapY);
-                        ctx.stroke();
-                        ctx.setLineDash([]);
-                    }
-                });
-            }
         }
     });
+    
+    // Only draw paths from the CURRENT scene's choices
+    const currentSceneForPaths = scenes[gameState.currentScene];
+    if (currentSceneForPaths && currentSceneForPaths.mapX !== undefined && currentSceneForPaths.mapY !== undefined) {
+        const x = currentSceneForPaths.mapX;
+        const y = currentSceneForPaths.mapY;
+        
+        // Draw connections (paths) only from current scene
+        if (currentSceneForPaths.choices) {
+            currentSceneForPaths.choices.forEach(choice => {
+                // Draw path if it exists
+                if (choice.path && choice.path.length > 0) {
+                    ctx.strokeStyle = '#8b7355';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([]);
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    choice.path.forEach((point, idx) => {
+                        ctx.lineTo(point.x, point.y);
+                    });
+                    // If next scene exists, draw to it, otherwise just show the path
+                    if (choice.next && scenes[choice.next] && scenes[choice.next].mapX !== undefined) {
+                        ctx.lineTo(scenes[choice.next].mapX, scenes[choice.next].mapY);
+                    }
+                    ctx.stroke();
+                } else if (choice.next && scenes[choice.next] && scenes[choice.next].mapX !== undefined) {
+                    // Draw straight line if no custom path but next scene exists
+                    const nextScene = scenes[choice.next];
+                    ctx.strokeStyle = '#5a5a7a';
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([2, 2]);
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.lineTo(nextScene.mapX, nextScene.mapY);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            });
+        }
+    }
     
     // Draw player position (current scene)
     const currentScene = scenes[gameState.currentScene];
