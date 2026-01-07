@@ -1069,6 +1069,14 @@ function navigateToPage(pageIndex) {
 
 function renderChoiceEditor(index, choice, pageIndex) {
     const pathData = choice.path ? JSON.stringify(choice.path) : '[]';
+    // Find the page number for the next scene
+    let nextPageNum = '';
+    if (choice.next) {
+        const nextPageIdx = pageOrder.indexOf(choice.next);
+        if (nextPageIdx >= 0) {
+            nextPageNum = (nextPageIdx + 1).toString();
+        }
+    }
     return `
         <div class="choice-editor">
             <div class="choice-header">
@@ -1081,7 +1089,7 @@ function renderChoiceEditor(index, choice, pageIndex) {
             <div class="editor-row">
                 <div>
                     <label class="editor-label">Next Page Number:</label>
-                    <input type="number" class="editor-input" id="choice-next-page-${index}" value="" placeholder="Page # (or leave empty)">
+                    <input type="number" class="editor-input" id="choice-next-page-${index}" value="${nextPageNum}" placeholder="Page # (or leave empty)">
                 </div>
                 <div>
                     <label class="editor-label">Health Change:</label>
