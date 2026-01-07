@@ -708,24 +708,30 @@ function renderRadar() {
             // Draw connections (paths)
             if (scene.choices) {
                 scene.choices.forEach(choice => {
-                    if (choice.next && scenes[choice.next] && scenes[choice.next].mapX !== undefined) {
+                    // Draw path even if next scene isn't set yet
+                    if (choice.path && choice.path.length > 0) {
+                        ctx.strokeStyle = '#8b7355';
+                        ctx.lineWidth = 2;
+                        ctx.setLineDash([]);
+                        ctx.beginPath();
+                        ctx.moveTo(x, y);
+                        choice.path.forEach((point, idx) => {
+                            ctx.lineTo(point.x, point.y);
+                        });
+                        // If next scene exists, draw to it, otherwise just show the path
+                        if (choice.next && scenes[choice.next] && scenes[choice.next].mapX !== undefined) {
+                            ctx.lineTo(scenes[choice.next].mapX, scenes[choice.next].mapY);
+                        }
+                        ctx.stroke();
+                    } else if (choice.next && scenes[choice.next] && scenes[choice.next].mapX !== undefined) {
+                        // Draw straight line if no custom path but next scene exists
                         const nextScene = scenes[choice.next];
                         ctx.strokeStyle = '#5a5a7a';
                         ctx.lineWidth = 1;
                         ctx.setLineDash([2, 2]);
                         ctx.beginPath();
                         ctx.moveTo(x, y);
-                        
-                        // Draw path if it exists
-                        if (choice.path && choice.path.length > 0) {
-                            ctx.moveTo(x, y);
-                            choice.path.forEach((point, idx) => {
-                                ctx.lineTo(point.x, point.y);
-                            });
-                            ctx.lineTo(nextScene.mapX, nextScene.mapY);
-                        } else {
-                            ctx.lineTo(nextScene.mapX, nextScene.mapY);
-                        }
+                        ctx.lineTo(nextScene.mapX, nextScene.mapY);
                         ctx.stroke();
                         ctx.setLineDash([]);
                     }
@@ -771,8 +777,12 @@ function makeChoice(choice) {
         }
     }
     
-    // Update map position
-    if (choice.next && scenes[choice.next]) {
+    // Update map position - use path if available, otherwise use next scene position
+    if (choice.path && choice.path.length > 0) {
+        // Use the last point of the path as the new position
+        const lastPoint = choice.path[choice.path.length - 1];
+        gameState.mapPosition = { x: lastPoint.x, y: lastPoint.y };
+    } else if (choice.next && scenes[choice.next]) {
         const nextScene = scenes[choice.next];
         if (nextScene.mapX !== undefined && nextScene.mapY !== undefined) {
             gameState.mapPosition = { x: nextScene.mapX, y: nextScene.mapY };
@@ -780,9 +790,15 @@ function makeChoice(choice) {
     }
     
     // Move to next scene
-    if (choice.next) {
+    if (choice.next && scenes[choice.next]) {
         gameState.currentScene = choice.next;
         updateDisplay();
+    } else if (choice.next) {
+        console.error('Next scene not found:', choice.next);
+        alert('Error: The next page does not exist. Please check your page settings in the editor.');
+    } else {
+        // No next page set - show warning but don't crash
+        alert('Warning: This choice does not have a next page set. Please set the "Next Page Number" in the editor.');
     }
 }
 
@@ -1315,15 +1331,31 @@ function clearPath(choiceIndex) {
 }
 
 function finishPathDrawing(choiceIndex, pageIndex) {
-    const pathData = document.getElementById(`path-data-${choiceIndex}`).value;
+    const pathDataInput = document.getElementById(`path-data-${choiceIndex}`);
+    if (!pathDataInput) {
+        console.error('Path data input not found for choice', choiceIndex);
+        return;
+    }
+    
+    const pathData = pathDataInput.value;
     const sceneId = pageOrder[pageIndex];
     if (!scenes[sceneId]) scenes[sceneId] = { text: [''], choices: [] };
     if (!scenes[sceneId].choices) scenes[sceneId].choices = [];
     if (!scenes[sceneId].choices[choiceIndex]) scenes[sceneId].choices[choiceIndex] = {};
     
-    scenes[sceneId].choices[choiceIndex].path = JSON.parse(pathData);
+    try {
+        const path = pathData ? JSON.parse(pathData) : [];
+        scenes[sceneId].choices[choiceIndex].path = Array.isArray(path) ? path : [];
+        console.log('Path saved for choice', choiceIndex, 'on page', pageIndex, ':', scenes[sceneId].choices[choiceIndex].path);
+        saveEditedScenes(); // Save immediately when path is finished
+    } catch (e) {
+        console.error('Error parsing path data:', e);
+        scenes[sceneId].choices[choiceIndex].path = [];
+    }
     
     togglePathDrawing(choiceIndex, pageIndex);
+    renderRadar(); // Update radar to show the new path
+    alert('Path saved! Don\'t forget to set the "Next Page Number" and click "Save Page" to complete the setup.');
 }
 
 function savePage(pageIndex) {
@@ -1367,11 +1399,22 @@ function savePage(pageIndex) {
             }
         }
         
+        let path = [];
+        if (pathData) {
+            try {
+                path = JSON.parse(pathData);
+                if (!Array.isArray(path)) path = [];
+            } catch (e) {
+                console.error('Error parsing path data:', e);
+                path = [];
+            }
+        }
+        
         const choice = {
             text: text || `Choice ${idx + 1}`,
             next: nextSceneId,
             health: health,
-            path: pathData ? JSON.parse(pathData) : []
+            path: path
         };
         
         if (item) choice.item = item;
@@ -1406,11 +1449,40 @@ function savePage(pageIndex) {
     }
     
     scenes[newSceneId] = scene;
+    
+    // Ensure all referenced next scenes have map coordinates
+    choices.forEach(choice => {
+        if (choice.next && scenes[choice.next]) {
+            const nextScene = scenes[choice.next];
+            if (nextScene.mapX === undefined) {
+                const nextPageIdx = pageOrder.indexOf(choice.next);
+                if (nextPageIdx >= 0) {
+                    nextScene.mapX = 50 + (nextPageIdx * 30);
+                    nextScene.mapY = 50 + (nextPageIdx * 20);
+                }
+            }
+        }
+    });
+    
+    // Warn if choices have paths but no next page
+    let hasWarning = false;
+    choices.forEach((choice, idx) => {
+        if (choice.path && choice.path.length > 0 && !choice.next) {
+            console.warn(`Choice ${idx + 1} has a path but no next page set`);
+            hasWarning = true;
+        }
+    });
+    
     saveEditedScenes();
     renderPageList();
     editPage(pageIndex);
     renderRadar();
-    alert('Page saved!');
+    
+    if (hasWarning) {
+        alert('Page saved! Warning: Some choices have paths drawn but no "Next Page Number" set. Navigation will not work until you set the next page number.');
+    } else {
+        alert('Page saved!');
+    }
 }
 
 function deletePage(pageIndex) {
